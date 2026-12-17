@@ -90,3 +90,9 @@ export function updateStreak(streak, now = Date.now()) {
   s.lastDay = today;
   return s;
 }
+
+// The streak to show: it lapses to 0 once a whole day has passed without practice.
+export function currentStreak(streak, now = Date.now()) {
+  if (!streak || streak.lastDay == null) return 0;
+  return dayNumber(now) - streak.lastDay <= 1 ? streak.count : 0;
+}

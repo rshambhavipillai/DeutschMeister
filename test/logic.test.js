@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   reviewCard, isDue, dueCards, answersMatch, normalizeAnswer,
-  buildChoices, updateStreak, dayNumber, MAX_BOX, BOX_INTERVALS_DAYS,
+  buildChoices, updateStreak, currentStreak, dayNumber, MAX_BOX, BOX_INTERVALS_DAYS,
 } from '../public/js/logic.js';
 import { NOUNS, VERBS, PRONOUNS } from '../public/js/data.js';
 
@@ -28,12 +28,14 @@ test('reviewCard caps at the top box', () => {
 });
 
 test('dueCards returns unseen and overdue cards, lowest box first', () => {
-  const cards = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const cards = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
   const progress = {
-    a: { box: 3, due: 50, seen: 3, correct: 3 },
+    a: { box: 3, due: 10, seen: 3, correct: 3 }, // due earliest, but highest box
     b: { box: 1, due: 500, seen: 1, correct: 1 }, // not due yet
+    d: { box: 1, due: 90, seen: 1, correct: 1 }, // due latest, lower box
   };
-  assert.deepEqual(dueCards(cards, progress, 100).map((c) => c.id), ['c', 'a']);
+  // Box order wins over due date, so this fails if sorting ignores boxes.
+  assert.deepEqual(dueCards(cards, progress, 100).map((c) => c.id), ['c', 'd', 'a']);
   assert.equal(isDue(progress.b, 100), false);
 });
 
@@ -68,7 +70,23 @@ test('updateStreak counts consecutive days', () => {
   assert.equal(s.lastDay, dayNumber(t0 + 3 * DAY));
 });
 
+test('currentStreak lapses after a missed day', () => {
+  const t0 = new Date(2026, 0, 10, 12).getTime();
+  const s = updateStreak({ count: 4, lastDay: dayNumber(t0 - DAY) }, t0);
+  assert.equal(s.count, 5);
+  assert.equal(currentStreak(s, t0), 5);
+  assert.equal(currentStreak(s, t0 + DAY), 5); // yesterday still counts
+  assert.equal(currentStreak(s, t0 + 2 * DAY), 0);
+  assert.equal(currentStreak(null, t0), 0);
+});
+
 test('data is well-formed', () => {
+  assert.equal(NOUNS.length, 60);
+  assert.equal(VERBS.length, 16);
+  const byWord = Object.fromEntries(NOUNS.map((n) => [n.word, n.article]));
+  assert.equal(byWord.Mädchen, 'das');
+  assert.equal(byWord.Hund, 'der');
+  assert.equal(byWord.Katze, 'die');
   const ids = new Set(NOUNS.map((n) => n.id));
   assert.equal(ids.size, NOUNS.length, 'noun ids unique');
   for (const n of NOUNS) assert.ok(['der', 'die', 'das'].includes(n.article), n.id);

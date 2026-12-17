@@ -1,7 +1,7 @@
 import { NOUNS, VERBS, PRONOUNS } from './data.js';
 import {
   reviewCard, dueCards, answersMatch, buildChoices, pickRandom, shuffle,
-  updateStreak, newCardState, MAX_BOX, isDue,
+  updateStreak, currentStreak, newCardState, MAX_BOX, isDue,
 } from './logic.js';
 
 // ---------- Storage ----------
@@ -10,7 +10,14 @@ const STORE_KEY = 'deutschmeister:v1';
 function loadStore() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (s && typeof s === 'object') return { cards: {}, stats: {}, streak: null, ...s };
+    const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (isObj(s)) {
+      return {
+        cards: isObj(s.cards) ? s.cards : {},
+        stats: isObj(s.stats) ? s.stats : {},
+        streak: isObj(s.streak) ? s.streak : null,
+      };
+    }
   } catch { /* ignore corrupt storage */ }
   return { cards: {}, stats: {}, streak: null };
 }
@@ -18,23 +25,30 @@ function loadStore() {
 const store = loadStore();
 
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch (err) {
+    // Storage full, blocked or unavailable: keep practising in memory.
+    console.warn('DeutschMeister: could not save progress', err);
+  }
   renderStreak();
 }
 
-function recordAnswer(mode, correct) {
-  const s = store.stats[mode] ?? { answered: 0, correct: 0, best: 0 };
+const modeStats = (mode) => (store.stats[mode] ??= { answered: 0, correct: 0, best: 0 });
+
+// Records an answer and, optionally, a new best score, in a single save.
+function recordAnswer(mode, correct, best = null) {
+  const s = modeStats(mode);
   s.answered += 1;
   if (correct) s.correct += 1;
-  store.stats[mode] = s;
+  if (best !== null) s.best = Math.max(s.best ?? 0, best);
   store.streak = updateStreak(store.streak);
   save();
 }
 
 function recordBest(mode, value) {
-  const s = store.stats[mode] ?? { answered: 0, correct: 0, best: 0 };
+  const s = modeStats(mode);
   s.best = Math.max(s.best ?? 0, value);
-  store.stats[mode] = s;
   save();
 }
 
@@ -55,7 +69,7 @@ const nounLabel = (n) => `<span class="art-${n.article}">${n.article}</span> ${e
 
 function renderStreak() {
   const el = document.getElementById('streak');
-  const c = store.streak?.count ?? 0;
+  const c = currentStreak(store.streak);
   el.textContent = c ? `🔥 ${c} day${c === 1 ? '' : 's'}` : '';
 }
 
@@ -166,7 +180,7 @@ function renderFlashcards() {
   }
 
   function onKey(e) {
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+    if (!flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
     else if (flipped && e.key === '1') grade(false);
     else if (flipped && e.key === '2') grade(true);
   }
@@ -205,8 +219,7 @@ function renderArticles() {
     answered = true;
     const ok = article === current.article;
     streak = ok ? streak + 1 : 0;
-    recordAnswer('articles', ok);
-    if (ok) recordBest('articles', streak);
+    recordAnswer('articles', ok, ok ? streak : null);
     app.querySelectorAll('[data-article]').forEach((b) => {
       b.disabled = true;
       if (b.dataset.article === current.article) b.classList.add('is-correct');
@@ -216,15 +229,21 @@ function renderArticles() {
     document.getElementById('st').textContent = streak;
     const fb = document.getElementById('fb');
     fb.className = `feedback ${ok ? 'ok' : 'no'}`;
-    fb.textContent = ok ? 'Richtig! Press Enter for the next one.' : `Falsch: it's "${current.article} ${current.word}". Press Enter.`;
-    const asked = current;
-    if (ok) setTimeout(() => { if (answered && current === asked && location.hash === '#articles') next(); }, 900);
+    fb.textContent = ok ? 'Richtig!' : `Falsch: it's "${current.article} ${current.word}".`;
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'primary';
+    nextBtn.id = 'next';
+    nextBtn.style.marginLeft = '12px';
+    nextBtn.textContent = 'Next → (Enter)';
+    nextBtn.onclick = next;
+    fb.append(' ', nextBtn);
+    nextBtn.focus({ preventScroll: true });
   }
 
   function onKey(e) {
     const map = { 1: 'der', 2: 'die', 3: 'das' };
     if (!answered && map[e.key]) answer(map[e.key]);
-    else if (answered && e.key === 'Enter') next();
+    else if (answered && e.key === 'Enter') { e.preventDefault(); next(); }
   }
 
   next();
@@ -406,7 +425,7 @@ function renderProgress() {
     <h1>Your progress</h1>
     <p class="lead">Cards move up a box each time you know them, and drop back to box 0 when you don't.</p>
     <div class="stats">
-      ${stat(`🔥 ${store.streak?.count ?? 0}`, 'Day streak')}
+      ${stat(`🔥 ${currentStreak(store.streak)}`, 'Day streak')}
       ${stat(totalAnswered, 'Answers given')}
       ${stat(`${mastered} / ${NOUNS.length}`, 'Words mastered')}
       ${stat(due, 'Cards due now')}

@@ -1,7 +1,7 @@
 // Zero-dependency static file server for DeutschMeister.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('./public', import.meta.url)));
@@ -24,7 +24,8 @@ const server = createServer(async (req, res) => {
     let pathname = decodeURIComponent(url.pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = normalize(join(ROOT, pathname));
-    if (!file.startsWith(ROOT)) {
+    // Require ROOT + separator so a sibling such as "public-old/" can't match.
+    if (!file.startsWith(ROOT + sep)) {
       res.writeHead(403).end('Forbidden');
       return;
     }
@@ -35,6 +36,7 @@ const server = createServer(async (req, res) => {
     });
     res.end(body);
   } catch (err) {
+    if (err.code !== 'ENOENT') console.error(`Error serving ${req.url}:`, err);
     res.writeHead(err.code === 'ENOENT' ? 404 : 500, { 'Content-Type': 'text/plain' });
     res.end(err.code === 'ENOENT' ? 'Not found' : 'Server error');
   }
