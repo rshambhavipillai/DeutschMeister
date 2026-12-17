@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeutschMeister: Learn German</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" data-route="home">
+      <span class="flag" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Deutsch<strong>Meister</strong></span>
+    </a>
+    <nav class="nav" aria-label="Modes">
+      <a href="#flashcards" data-route="flashcards">Flashcards</a>
+      <a href="#articles" data-route="articles">Der · Die · Das</a>
+      <a href="#quiz" data-route="quiz">Quiz</a>
+      <a href="#verbs" data-route="verbs">Verbs</a>
+      <a href="#progress" data-route="progress">Progress</a>
+    </nav>
+    <div class="streak" id="streak" title="Daily streak"></div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="footer">
+    Your progress is saved in this browser. Keyboard: <kbd>Space</kbd> flip · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>Enter</kbd> next
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
